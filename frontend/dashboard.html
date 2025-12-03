@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Energy Trading Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:       #080c0f;
+      --surface:  #0d1117;
+      --surface2: #131920;
+      --border:   #1c2730;
+      --green:    #00d97e;
+      --red:      #ff4d6d;
+      --amber:    #ffb700;
+      --blue:     #4fa3e0;
+      --muted:    #4a6070;
+      --text:     #cdd9e5;
+      --text2:    #768fa3;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --font-sans: 'IBM Plex Sans', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; height: 48px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 16px; }
+    .logo { font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--green); letter-spacing: 0.05em; }
+    .status-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(0,217,126,0.08); border: 1px solid rgba(0,217,126,0.2);
+      border-radius: 4px; padding: 3px 10px; font-size: 11px; color: var(--green);
+      font-family: var(--font-mono);
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+    .topbar-right { display: flex; align-items: center; gap: 16px; }
+    .clock { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+
+    /* ── Layout ── */
+    .layout { display: grid; grid-template-columns: 1fr 340px; height: calc(100vh - 48px); overflow: hidden; }
+    .main-panel { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .side-panel  { border-left: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; }
+
+    /* ── Stats strip ── */
+    .stats-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .stat-box { background: var(--surface); padding: 14px 16px; }
+    .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-family: var(--font-mono); margin-bottom: 6px; }
+    .stat-value { font-family: var(--font-mono); font-size: 22px; font-weight: 500; line-height: 1; }
+    .stat-sub   { font-size: 10px; color: var(--muted); margin-top: 4px; font-family: var(--font-mono); }
+    .green { color: var(--green); }
+    .red   { color: var(--red); }
+    .amber { color: var(--amber); }
+    .blue  { color: var(--blue); }
+
+    /* ── Price grid ── */
+    .section-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-family: var(--font-mono); margin-bottom: 8px; }
+    .price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+    .price-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px;
+      cursor: pointer; transition: border-color 0.15s;
+    }
+    .price-card:hover { border-color: var(--blue); }
+    .price-card.selected { border-color: var(--green); background: rgba(0,217,126,0.04); }
+    .price-instrument { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .price-value { font-family: var(--font-mono); font-size: 20px; font-weight: 500; }
+    .price-meta { display: flex; justify-content: space-between; margin-top: 6px; font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+    .price-change.up   { color: var(--green); }
+    .price-change.down { color: var(--red); }
+
+    /* ── Chart ── */
+    .chart-container {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 14px;
+      flex: 1;
+    }
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .chart-title  { font-family: var(--font-mono); font-size: 12px; color: var(--text); }
+    canvas#priceChart { width: 100% !important; }
+
+    /* ── Side panel ── */
+    .panel-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .panel-title  { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-family: var(--font-mono); }
+    .badge { font-family: var(--font-mono); font-size: 10px; padding: 2px 8px; border-radius: 3px; }
+    .badge-red   { background: rgba(255,77,109,0.15); color: var(--red); border: 1px solid rgba(255,77,109,0.3); }
+    .badge-green { background: rgba(0,217,126,0.10); color: var(--green); border: 1px solid rgba(0,217,126,0.2); }
+    .badge-amber { background: rgba(255,183,0,0.10); color: var(--amber); border: 1px solid rgba(255,183,0,0.2); }
+
+    .signal-list { flex: 1; overflow-y: auto; }
+    .signal-item { padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.1s; }
+    .signal-item:hover { background: var(--surface2); }
+    .signal-item.acknowledged { opacity: 0.4; }
+    .signal-row1 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .signal-instrument { font-family: var(--font-mono); font-size: 11px; color: var(--text2); }
+    .signal-type { font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+    .signal-type.BUY   { color: var(--green); }
+    .signal-type.SELL  { color: var(--red); }
+    .signal-type.ALERT { color: var(--amber); }
+    .signal-price { font-family: var(--font-mono); font-size: 13px; font-weight: 500; }
+    .signal-rationale { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .signal-time  { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+    .confidence   { font-family: var(--font-mono); font-size: 9px; padding: 1px 5px; border-radius: 2px; }
+    .confidence.HIGH   { background: rgba(255,77,109,0.15); color: var(--red); }
+    .confidence.MEDIUM { background: rgba(255,183,0,0.10);  color: var(--amber); }
+    .confidence.LOW    { background: rgba(74,96,112,0.3);   color: var(--muted); }
+
+    /* ── Empty / loading ── */
+    .empty { padding: 40px 16px; text-align: center; color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 8px; }
+
+    /* ── Ack button ── */
+    .ack-btn {
+      font-family: var(--font-mono); font-size: 10px; padding: 3px 8px;
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 3px; cursor: pointer; transition: all 0.15s; margin-top: 6px;
+    }
+    .ack-btn:hover { border-color: var(--green); color: var(--green); }
+
+    /* ── API error banner ── */
+    .api-error { background: rgba(255,77,109,0.08); border: 1px solid rgba(255,77,109,0.2); border-radius: 6px; padding: 12px 16px; font-size: 12px; color: var(--red); font-family: var(--font-mono); display: none; }
+    .api-error.show { display: block; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    @keyframes spin  { to { transform: rotate(360deg); } }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .side-panel { border-left: none; border-top: 1px solid var(--border); max-height: 400px; }
+      .stats-strip { grid-template-columns: repeat(2,1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">ENERGY_MONITOR</div>
+    <div class="status-pill"><div class="status-dot"></div><span id="conn-status">LIVE</span></div>
+  </div>
+  <div class="topbar-right">
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- Main panel -->
+  <div class="main-panel">
+
+    <div class="api-error" id="api-error">
+      ⚠ Cannot reach API at localhost:8080. Make sure the Spring Boot application is running.
+    </div>
+
+    <!-- Stats strip -->
+    <div class="stats-strip">
+      <div class="stat-box">
+        <div class="stat-label">Buy signals / 24h</div>
+        <div class="stat-value green" id="stat-buy">—</div>
+        <div class="stat-sub">BUY opportunities</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Sell signals / 24h</div>
+        <div class="stat-value red" id="stat-sell">—</div>
+        <div class="stat-sub">SELL opportunities</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Alerts / 24h</div>
+        <div class="stat-value amber" id="stat-alert">—</div>
+        <div class="stat-sub">Extreme volatility</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Unacknowledged</div>
+        <div class="stat-value blue" id="stat-unack">—</div>
+        <div class="stat-sub">Pending review</div>
+      </div>
+    </div>
+
+    <!-- Live prices -->
+    <div>
+      <div class="section-title">Live Market Prices — EUR/MWh</div>
+      <div class="price-grid" id="price-grid">
+        <div class="empty"><div class="spinner"></div>Loading prices…</div>
+      </div>
+    </div>
+
+    <!-- Price chart -->
+    <div class="chart-container">
+      <div class="chart-header">
+        <div class="chart-title" id="chart-label">Select an instrument to view price history</div>
+      </div>
+      <canvas id="priceChart" height="180"></canvas>
+    </div>
+
+  </div>
+
+  <!-- Side panel: signals -->
+  <div class="side-panel">
+    <div class="panel-header">
+      <span class="panel-title">Trading Signals</span>
+      <span class="badge badge-red" id="unack-badge">0 open</span>
+    </div>
+    <div class="signal-list" id="signal-list">
+      <div class="empty"><div class="spinner"></div>Loading signals…</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const API = 'http://localhost:8080/api/v1';
+  let chart = null;
+  let selectedInstrument = null;
+  let previousPrices = {};
+  let apiReachable = true;
+
+  // ── Clock ──────────────────────────────────────────────────────────────────
+  function updateClock() {
+    document.getElementById('clock').textContent =
+      new Date().toLocaleTimeString('en-GB', { hour12: false }) + ' CET';
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ── API helper ─────────────────────────────────────────────────────────────
+  async function apiFetch(path) {
+    const res = await fetch(`${API}${path}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function showApiError(show) {
+    document.getElementById('api-error').classList.toggle('show', show);
+    document.getElementById('conn-status').textContent = show ? 'OFFLINE' : 'LIVE';
+  }
+
+  // ── Load summary stats ─────────────────────────────────────────────────────
+  async function loadSummary() {
+    try {
+      const s = await apiFetch('/signals/summary');
+      document.getElementById('stat-buy').textContent   = s.buySignals24h;
+      document.getElementById('stat-sell').textContent  = s.sellSignals24h;
+      document.getElementById('stat-alert').textContent = s.alertSignals24h;
+      document.getElementById('stat-unack').textContent = s.unacknowledgedTotal;
+      document.getElementById('unack-badge').textContent = `${s.unacknowledgedTotal} open`;
+    } catch { /* silent — main error handled in loadPrices */ }
+  }
+
+  // ── Load live prices ───────────────────────────────────────────────────────
+  async function loadPrices() {
+    try {
+      const prices = await apiFetch('/prices');
+      showApiError(false);
+      apiReachable = true;
+
+      const grid = document.getElementById('price-grid');
+      if (!prices.length) {
+        grid.innerHTML = '<div class="empty">No price data yet — simulator starting up…</div>';
+        return;
+      }
+
+      grid.innerHTML = prices.map(p => {
+        const prev   = previousPrices[p.instrument];
+        const change = prev ? ((p.priceEurMwh - prev) / prev * 100).toFixed(2) : null;
+        const dir    = change > 0 ? 'up' : change < 0 ? 'down' : '';
+        const arrow  = change > 0 ? '▲' : change < 0 ? '▼' : '●';
+        const selected = p.instrument === selectedInstrument ? ' selected' : '';
+        previousPrices[p.instrument] = p.priceEurMwh;
+
+        return `
+          <div class="price-card${selected}" onclick="selectInstrument('${p.instrument}')">
+            <div class="price-instrument">${p.instrument}</div>
+            <div class="price-value ${p.priceEurMwh > 100 ? 'red' : p.priceEurMwh < 60 ? 'green' : ''}">${Number(p.priceEurMwh).toFixed(2)}</div>
+            <div class="price-meta">
+              <span>${p.exchange}</span>
+              ${change !== null ? `<span class="price-change ${dir}">${arrow} ${Math.abs(change)}%</span>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    } catch {
+      showApiError(true);
+      apiReachable = false;
+    }
+  }
+
+  // ── Load signals ───────────────────────────────────────────────────────────
+  async function loadSignals() {
+    try {
+      const data = await apiFetch('/signals?size=30');
+      const list = document.getElementById('signal-list');
+
+      if (!data.content?.length) {
+        list.innerHTML = '<div class="empty">No signals yet — waiting for price data…</div>';
+        return;
+      }
+
+      list.innerHTML = data.content.map(s => `
+        <div class="signal-item ${s.acknowledged ? 'acknowledged' : ''}" id="sig-${s.id}">
+          <div class="signal-row1">
+            <span class="signal-instrument">${s.instrument}</span>
+            <span class="signal-type ${s.signalType}">${s.signalType}</span>
+          </div>
+          <div class="signal-row1">
+            <span class="signal-price">${Number(s.triggerPriceEurMwh).toFixed(2)} EUR/MWh</span>
+            <span class="confidence ${s.confidence}">${s.confidence}</span>
+          </div>
+          <div class="signal-rationale">${s.rationale}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
+            <span class="signal-time">${fmtTime(s.triggeredAt)}</span>
+            ${!s.acknowledged ? `<button class="ack-btn" onclick="acknowledge('${s.id}',event)">ACK</button>` : '<span style="font-size:10px;color:var(--muted);font-family:var(--font-mono)">acknowledged</span>'}
+          </div>
+        </div>`).join('');
+    } catch { /* silent */ }
+  }
+
+  // ── Select instrument for chart ────────────────────────────────────────────
+  async function selectInstrument(instrument) {
+    selectedInstrument = instrument;
+    document.getElementById('chart-label').textContent = `${instrument} — Price history (last 100 ticks)`;
+
+    document.querySelectorAll('.price-card').forEach(c => {
+      c.classList.toggle('selected', c.querySelector('.price-instrument')?.textContent === instrument);
+    });
+
+    try {
+      const data = await apiFetch(`/prices/${instrument}/history?size=100`);
+      const ticks = [...data.content].reverse();
+
+      const labels = ticks.map(t => fmtTime(t.recordedAt));
+      const values = ticks.map(t => Number(t.priceEurMwh));
+
+      if (chart) chart.destroy();
+
+      chart = new Chart(document.getElementById('priceChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            borderColor: '#00d97e',
+            backgroundColor: 'rgba(0,217,126,0.05)',
+            borderWidth: 1.5,
+            pointRadius: 0,
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: {
+              ticks: { color: '#4a6070', font: { family: 'IBM Plex Mono', size: 9 }, maxTicksLimit: 8 },
+              grid: { color: '#1c2730' }
+            },
+            y: {
+              ticks: { color: '#4a6070', font: { family: 'IBM Plex Mono', size: 10 },
+                callback: v => `€${v.toFixed(0)}` },
+              grid: { color: '#1c2730' }
+            }
+          }
+        }
+      });
+    } catch { /* silent */ }
+  }
+
+  // ── Acknowledge signal ─────────────────────────────────────────────────────
+  async function acknowledge(id, event) {
+    event.stopPropagation();
+    try {
+      await fetch(`${API}/signals/${id}/acknowledge`, { method: 'PATCH' });
+      const el = document.getElementById(`sig-${id}`);
+      if (el) el.classList.add('acknowledged');
+      loadSummary();
+    } catch { /* silent */ }
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function fmtTime(iso) {
+    return new Date(iso).toLocaleTimeString('en-GB', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  // ── Poll loop ─────────────────────────────────────────────────────────────
+  async function refresh() {
+    await Promise.all([loadPrices(), loadSignals(), loadSummary()]);
+    if (selectedInstrument) selectInstrument(selectedInstrument);
+  }
+
+  refresh();
+  setInterval(refresh, 3000); // refresh every 3 seconds
+</script>
+</body>
+</html>
